@@ -1,0 +1,36 @@
+name: Social MCP offline-profile QA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CI: "true"
+      npm_config_ignore_scripts: "true"
+      npm_config_audit: "false"
+      npm_config_fund: "false"
+    steps:
+      - name: Fetch exact public metadata commit
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch add-socialmediascraper-offline-profile https://github.com/shisan12323/mcp-registry-ravitemer-social.git registry
+          cd registry
+          test "$(git rev-parse HEAD)" = "cd4a0841bc22ca8efb11b10dd063dd7f0cc4034b"
+          node --version
+      - name: Install locked validator dependencies without scripts
+        working-directory: registry
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validate all server definitions and configs
+        working-directory: registry
+        run: npm run validate
+      - name: Run complete metadata tests
+        working-directory: registry
+        run: npm test
+      - name: Build and inspect registry output
+        working-directory: registry
+        run: |
+          npm run build
+          node --input-type=module -e 'import fs from "node:fs";const r=JSON.parse(fs.readFileSync("dist/registry.json"));const s=r.servers.filter(x=>x.id==="socialmediascraper");if(s.length!==1)throw Error("Expected one SocialMediaScraper entry");const c=JSON.parse(s[0].installations[0].config);if(c.env.SOCIALMEDIASCRAPER_ENABLE_PAID_REQUESTS!=="false"||c.env.SOCIALMEDIASCRAPER_PROCESS_BUDGET_USD!=="0"||c.env.SOCIALMEDIASCRAPER_API_KEY!=="")throw Error("Offline defaults not preserved");console.log("Generated registry retains one offline profile with paid=false / budget=0 / empty key; total",r.totalServers)'
